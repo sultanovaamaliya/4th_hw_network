@@ -12,6 +12,32 @@ from scapy.all import ICMPv6EchoRequest, ICMPv6EchoReply, ICMPv6DestUnreach
 WHOIS_CACHE = {} #простой кэш
 
 
+def is_target_reached(reply, is_ipv6, proto, target_ip):
+    src_ip = reply[IPv6].src if is_ipv6 and IPv6 in reply else (reply[IP].src if IP in reply else None)
+
+    if src_ip == target_ip:
+        return True
+
+    if proto == "icmp":
+        if not is_ipv6 and ICMP in reply and reply[ICMP].type == 0:
+            return True
+        if is_ipv6 and ICMPv6EchoReply in reply:
+            return True
+
+    elif proto == "udp":
+        if not is_ipv6 and ICMP in reply:
+            if reply[ICMP].type == 3 and reply[ICMP].code == 3:
+                return True
+        elif is_ipv6 and ICMPv6DestUnreach in reply:
+            return True
+
+    elif proto == "tcp":
+        if TCP in reply:
+            return True
+
+    return False
+
+
 def get_as_number(ip_str):
     if ip_str in WHOIS_CACHE:
         return WHOIS_CACHE[ip_str]
