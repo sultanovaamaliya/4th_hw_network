@@ -4,11 +4,58 @@ import time
 import argparse
 import ipaddress
 import logging
+import socket
 logging.getLogger("scapy.runtime").setLevel(logging.ERROR)
 from scapy.all import conf, sr1, IP, IPv6, ICMP, TCP, UDP
 from scapy.all import ICMPv6EchoRequest, ICMPv6EchoReply, ICMPv6DestUnreach
 
-def create_packet(target_ip: str, is_ipv6: bool, proto: str, ttl: int, port: int):
+WHOIS_CACHE = {} #простой кэш
+
+
+def get_as_number(ip_str):
+    if ip_str in WHOIS_CACHE:
+        return WHOIS_CACHE[ip_str]
+
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+        if ip_obj.is_private or ip_obj.is_loopback:
+            WHOIS_CACHE[ip_str] = "AS-Private"
+            return "AS-Private"
+    except ValueError:
+        return "AS?"
+
+    asn = "AS?"
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(2.0)
+        s.connect(("whois.cymru.com", 43))
+
+        request = f" -v {ip_str}\r\n"
+        s.sendall(request.encode("utf-8"))
+
+        raw_data = b""
+        while True:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            raw_data += chunk
+        s.close()
+
+        lines = raw_data.decode("utf-8", errors="ignore").splitlines()
+        for line in lines:
+            parts = [col.strip() for col in line.split("|")]
+            if len(parts) >= 2 and parts[0].isdigit():
+                asn = f"AS{parts[0]}"
+                break
+
+    except Exception:
+        asn = "AS?"
+
+    WHOIS_CACHE[ip_str] = asn
+    return asn
+
+
+def create_packet(target_ip, is_ipv6, proto, ttl, port):
     if is_ipv6:
         ip_layer = IPv6(dst=target_ip, hlim=ttl)
     else:
