@@ -3,6 +3,27 @@ import sys
 import time
 import argparse
 import ipaddress
+import logging
+logging.getLogger("scapy.runtime").setLevel(logging.ERROR)
+from scapy.all import conf, sr1, IP, IPv6, ICMP, TCP, UDP
+from scapy.all import ICMPv6EchoRequest, ICMPv6EchoReply, ICMPv6DestUnreach
+
+def create_packet(target_ip: str, is_ipv6: bool, proto: str, ttl: int, port: int):
+    if is_ipv6:
+        ip_layer = IPv6(dst=target_ip, hlim=ttl)
+    else:
+        ip_layer = IP(dst=target_ip, ttl=ttl)
+
+    if proto == "icmp":
+        payload = ICMPv6EchoRequest() if is_ipv6 else ICMP()
+
+    elif proto == "udp":
+        payload = UDP(sport=33434, dport=port)
+
+    elif proto == "tcp":
+        payload = TCP(sport=33434, dport=port, flags="S")
+
+    return ip_layer / payload
 
 
 def main():
